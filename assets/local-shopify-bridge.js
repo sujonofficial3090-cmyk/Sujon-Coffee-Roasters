@@ -1,5 +1,16 @@
 (function () {
   var STORAGE_KEY = 'sujon_coffee_cart_v1';
+  var CATALOG = {};
+
+  // Preload catalog.json so variant lookups are instant and accurate
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/assets/catalog.json', false);
+    xhr.send(null);
+    if (xhr.status >= 200 && xhr.status < 300) {
+      CATALOG = JSON.parse(xhr.responseText || '{}');
+    }
+  } catch (e) {}
 
   function loadCart() {
     try {
@@ -43,9 +54,22 @@
     return cart;
   }
 
-  function findProductInfo(variantId) {
+  function findProductInfo(variantId, props) {
     var idStr = String(variantId);
-    // Try to locate matching element in DOM
+    if (CATALOG[idStr]) {
+      var c = CATALOG[idStr];
+      var grind = (props && props.Grind) || 'Whole Bean';
+      return {
+        product_id: c.product_id || Number(idStr),
+        product_title: c.product_title,
+        variant_title: c.variant_title + (props && props.Grind ? ' / ' + grind : ''),
+        price: c.price,
+        image: c.image,
+        url: c.url || '/collections/all',
+        variant_options: [c.variant_title, grind]
+      };
+    }
+
     var el =
       document.querySelector('[data-variant-id="' + idStr + '"]') ||
       document.querySelector('[data-id="' + idStr + '"]') ||
@@ -55,10 +79,10 @@
     var title = 'Sujon Coffee Roast';
     var price = 2200;
     var image = 'https://apocalypsecoffee.com/cdn/shop/t/60/assets/hm-bag-uprising.webp';
-    var variantTitle = 'Whole Bean / 12oz';
+    var variantTitle = '12 oz';
 
     if (card) {
-      var tEl = card.querySelector('h3, h4, .hm-card__title, .prod-card__title, [data-title]');
+      var tEl = card.querySelector('h3, h4, h2, .hm-card__title, .prod-card__title, [data-title]');
       if (tEl && tEl.textContent.trim()) title = tEl.textContent.trim();
       var pEl = card.querySelector('[data-price], .hm-card__price, .price');
       if (pEl) {
@@ -70,10 +94,13 @@
     }
 
     return {
-      title: title,
+      product_id: Number(idStr) || idStr,
+      product_title: title,
+      variant_title: variantTitle,
       price: price,
       image: image,
-      variantTitle: variantTitle
+      url: '/collections/all',
+      variant_options: [variantTitle, (props && props.Grind) || 'Whole Bean']
     };
   }
 
@@ -116,14 +143,16 @@
           existing.quantity += qty;
           added.push(existing);
         } else {
-          var info = findProductInfo(req.id);
+          var info = findProductInfo(req.id, props);
           var item = {
             id: Number(req.id) || req.id,
             key: key,
+            product_id: info.product_id,
             variant_id: Number(req.id) || req.id,
-            title: info.title + ' - ' + info.variantTitle,
-            product_title: info.title,
-            variant_title: info.variantTitle,
+            title: info.product_title + ' - ' + info.variant_title,
+            product_title: info.product_title,
+            variant_title: info.variant_title,
+            variant_options: info.variant_options,
             quantity: qty,
             price: info.price,
             final_price: info.price,
@@ -132,10 +161,12 @@
             final_line_price: info.price * qty,
             original_line_price: info.price * qty,
             image: info.image,
-            featured_image: { url: info.image, alt: info.title },
-            url: '#shop',
+            featured_image: { url: info.image, alt: info.product_title },
+            url: info.url,
             properties: props,
-            selling_plan_allocation: req.selling_plan ? { selling_plan: { id: req.selling_plan, name: 'Subscribe & Save' } } : null
+            selling_plan_allocation: req.selling_plan
+              ? { selling_plan: { id: req.selling_plan, name: 'Subscribe & Save' } }
+              : null
           };
           cart.items.push(item);
           added.push(item);
@@ -206,15 +237,30 @@
     return origFetch(input, init);
   };
 
-  // Graceful local form handling for newsletter/contact forms
+  // Ensure checkout button / form goes cleanly to /checkout/
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[name="checkout"], [data-checkout]');
+    if (btn) {
+      e.preventDefault();
+      window.location.href = '/checkout/';
+    }
+  });
+
+  // Graceful local form handling for newsletter/contact/account forms
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (form && form.tagName === 'FORM') {
       var action = form.getAttribute('action') || '';
+      if (action.indexOf('/checkout') !== -1) {
+        e.preventDefault();
+        window.location.href = '/checkout/';
+        return;
+      }
       if (action.indexOf('/contact') !== -1 || action.indexOf('/account') !== -1) {
         e.preventDefault();
         var msg = document.createElement('div');
-        msg.style.cssText = 'margin-top:10px;padding:10px 14px;background:#e06d2d;color:#f0ede8;font-weight:600;border-radius:4px;font-size:14px;';
+        msg.style.cssText =
+          'margin-top:10px;padding:10px 14px;background:#e06d2d;color:#f0ede8;font-weight:600;border-radius:4px;font-size:14px;';
         msg.textContent = 'Thank you! Your submission for Sujon Coffee has been received.';
         var old = form.querySelector('.local-form-ok');
         if (old) old.remove();
