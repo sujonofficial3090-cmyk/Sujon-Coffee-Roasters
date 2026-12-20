@@ -1,8 +1,9 @@
 (function () {
   var STORAGE_KEY = 'sujon_coffee_cart_v1';
+  var USER_KEY = 'sujon_coffee_user_v1';
+  var ORDERS_KEY = 'sujon_coffee_orders_v1';
   var CATALOG = {};
 
-  // Preload catalog.json so variant lookups are instant and accurate
   try {
     var xhr = new XMLHttpRequest();
     xhr.open('GET', '/assets/catalog.json', false);
@@ -104,6 +105,48 @@
     };
   }
 
+  function addItemDirect(id, qty, props, sellingPlan) {
+    var cart = loadCart();
+    var p = props || {};
+    var key = String(id) + ':' + JSON.stringify(p);
+    var existing = cart.items.find(function (x) {
+      return x.key === key;
+    });
+    if (existing) {
+      existing.quantity += qty;
+      recalc(cart);
+      return existing;
+    }
+    var info = findProductInfo(id, p);
+    var item = {
+      id: Number(id) || id,
+      key: key,
+      product_id: info.product_id,
+      variant_id: Number(id) || id,
+      title: info.product_title + ' - ' + info.variant_title,
+      product_title: info.product_title,
+      variant_title: info.variant_title,
+      variant_options: info.variant_options,
+      quantity: qty,
+      price: info.price,
+      final_price: info.price,
+      original_price: info.price,
+      line_price: info.price * qty,
+      final_line_price: info.price * qty,
+      original_line_price: info.price * qty,
+      image: info.image,
+      featured_image: { url: info.image, alt: info.product_title },
+      url: info.url,
+      properties: p,
+      selling_plan_allocation: sellingPlan
+        ? { selling_plan: { id: sellingPlan, name: 'Subscribe & Save' } }
+        : null
+    };
+    cart.items.push(item);
+    recalc(cart);
+    return item;
+  }
+
   function jsonResponse(data, status) {
     return Promise.resolve(
       new Response(JSON.stringify(data), {
@@ -123,57 +166,16 @@
     }
 
     if (url.indexOf('/cart/add.js') !== -1 && method === 'POST') {
-      var cart = loadCart();
       var body = {};
       try {
         body = JSON.parse((init && init.body) || '{}');
       } catch (e) {}
       var items = Array.isArray(body.items) ? body.items : [body];
       var added = [];
-
       items.forEach(function (req) {
         if (!req || !req.id) return;
-        var qty = parseInt(req.quantity || 1, 10);
-        var props = req.properties || {};
-        var key = String(req.id) + ':' + JSON.stringify(props);
-        var existing = cart.items.find(function (x) {
-          return x.key === key;
-        });
-        if (existing) {
-          existing.quantity += qty;
-          added.push(existing);
-        } else {
-          var info = findProductInfo(req.id, props);
-          var item = {
-            id: Number(req.id) || req.id,
-            key: key,
-            product_id: info.product_id,
-            variant_id: Number(req.id) || req.id,
-            title: info.product_title + ' - ' + info.variant_title,
-            product_title: info.product_title,
-            variant_title: info.variant_title,
-            variant_options: info.variant_options,
-            quantity: qty,
-            price: info.price,
-            final_price: info.price,
-            original_price: info.price,
-            line_price: info.price * qty,
-            final_line_price: info.price * qty,
-            original_line_price: info.price * qty,
-            image: info.image,
-            featured_image: { url: info.image, alt: info.product_title },
-            url: info.url,
-            properties: props,
-            selling_plan_allocation: req.selling_plan
-              ? { selling_plan: { id: req.selling_plan, name: 'Subscribe & Save' } }
-              : null
-          };
-          cart.items.push(item);
-          added.push(item);
-        }
+        added.push(addItemDirect(req.id, parseInt(req.quantity || 1, 10), req.properties, req.selling_plan));
       });
-
-      recalc(cart);
       return jsonResponse({ items: added });
     }
 
@@ -237,36 +239,74 @@
     return origFetch(input, init);
   };
 
-  // Ensure checkout button / form goes cleanly to /checkout/
+  // Handle checkout buttons & /buy/variantId:qty links
   document.addEventListener('click', function (e) {
     var btn = e.target.closest('button[name="checkout"], [data-checkout]');
     if (btn) {
       e.preventDefault();
       window.location.href = '/checkout/';
+      return;
+    }
+    var buyLink = e.target.closest('a[href^="/buy/"]');
+    if (buyLink) {
+      e.preventDefault();
+      var m = (buyLink.getAttribute('href') || '').match(/\/buy\/(\d+)(?::(\d+))?/);
+      if (m) {
+        addItemDirect(m[1], parseInt(m[2] || '1', 10), { Grind: 'Whole Bean' });
+      }
+      window.location.href = '/checkout/';
     }
   });
 
-  // Graceful local form handling for newsletter/contact/account forms
+  // Handle local forms (/checkout, /account, /account/login, /account/recover, /contact)
   document.addEventListener('submit', function (e) {
     var form = e.target;
-    if (form && form.tagName === 'FORM') {
-      var action = form.getAttribute('action') || '';
-      if (action.indexOf('/checkout') !== -1) {
-        e.preventDefault();
-        window.location.href = '/checkout/';
-        return;
-      }
-      if (action.indexOf('/contact') !== -1 || action.indexOf('/account') !== -1) {
-        e.preventDefault();
-        var msg = document.createElement('div');
-        msg.style.cssText =
-          'margin-top:10px;padding:10px 14px;background:#e06d2d;color:#f0ede8;font-weight:600;border-radius:4px;font-size:14px;';
-        msg.textContent = 'Thank you! Your submission for Sujon Coffee has been received.';
-        var old = form.querySelector('.local-form-ok');
-        if (old) old.remove();
-        msg.className = 'local-form-ok';
-        form.appendChild(msg);
-      }
+    if (!form || form.tagName !== 'FORM') return;
+    var action = form.getAttribute('action') || '';
+
+    if (action.indexOf('/checkout') !== -1) {
+      e.preventDefault();
+      window.location.href = '/checkout/';
+      return;
+    }
+
+    if (action === '/account' || action.indexOf('/account/login') !== -1) {
+      e.preventDefault();
+      var emailEl = form.querySelector('input[type="email"]');
+      var firstEl = form.querySelector('input[name="customer[first_name]"]');
+      var lastEl = form.querySelector('input[name="customer[last_name]"]');
+      var email = (emailEl && emailEl.value.trim()) || 'sujonofficial3090@gmail.com';
+      var name = ((firstEl && firstEl.value) || '') + ' ' + ((lastEl && lastEl.value) || '');
+      name = name.trim() || email.split('@')[0];
+      try {
+        localStorage.setItem(USER_KEY, JSON.stringify({ name: name, email: email, loggedInAt: new Date().toISOString() }));
+      } catch (err) {}
+      window.location.href = '/account/';
+      return;
+    }
+
+    if (action.indexOf('/account/recover') !== -1) {
+      e.preventDefault();
+      var msgR = document.createElement('div');
+      msgR.className = 'local-form-ok';
+      msgR.style.cssText = 'margin-top:10px;padding:10px 14px;background:#e06d2d;color:#0d0d0d;font-weight:700;border-radius:4px;font-size:14px;';
+      msgR.textContent = 'Password reset instructions sent! You can sign in directly.';
+      var oldR = form.querySelector('.local-form-ok');
+      if (oldR) oldR.remove();
+      form.appendChild(msgR);
+      return;
+    }
+
+    if (action.indexOf('/contact') !== -1) {
+      e.preventDefault();
+      var msg = document.createElement('div');
+      msg.className = 'local-form-ok';
+      msg.style.cssText =
+        'margin-top:10px;padding:10px 14px;background:#e06d2d;color:#0d0d0d;font-weight:700;border-radius:4px;font-size:14px;';
+      msg.textContent = 'Thank you! Your message for Sujon Coffee Roasters has been received.';
+      var old = form.querySelector('.local-form-ok');
+      if (old) old.remove();
+      form.appendChild(msg);
     }
   });
 })();
