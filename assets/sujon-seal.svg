@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1800">
+  <defs>
+    <path id="topArc" d="M 310,900 A 590,590 0 1,1 1490,900" fill="none"/>
+    <path id="bottomArc" d="M 1490,900 A 590,590 0 1,1 310,900" fill="none"/>
+  </defs>
+  <path fill="#f0ede8" d="M44.48,876.64c50.78-1104.79,1679.21-1091.51,1709.94,12.66-22.66,1149.17-1701.05,1137.97-1709.94-12.66Z"/>
+  <circle cx="900" cy="900" r="815" fill="none" stroke="#0d0d0d" stroke-width="28"/>
+  <circle cx="900" cy="900" r="760" fill="none" stroke="#0d0d0d" stroke-width="10" stroke-dasharray="18 14"/>
+  <circle cx="900" cy="900" r="430" fill="none" stroke="#0d0d0d" stroke-width="18"/>
+  <text fill="#0d0d0d" font-family="Akzidenz Grotesk BE, Arial Black, sans-serif" font-weight="800" font-size="148" letter-spacing="18">
+    <textPath href="#topArc" startOffset="50%" text-anchor="middle">SUJON COFFEE</textPath>
+  </text>
+  <text fill="#0d0d0d" font-family="Akzidenz Grotesk BE, Arial Black, sans-serif" font-weight="800" font-size="112" letter-spacing="20">
+    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">ROASTERS</textPath>
+  </text>
+  <!-- Center coffee bean / emblem -->
+  <g transform="translate(900 900)" fill="#0d0d0d">
+    <ellipse cx="0" cy="0" rx="185" ry="245" transform="rotate(-18)"/>
+    <path d="M-35,-210 C45,-70 -55,65 30,210" fill="none" stroke="#f0ede8" stroke-width="34" stroke-linecap="round" transform="rotate(-18)"/>
+    <polygon points="-510,0 -445,-24 -465,0 -445,24"/>
+    <polygon points="510,0 445,-24 465,0 445,24"/>
+  </g>
+</svg>
